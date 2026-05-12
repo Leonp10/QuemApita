@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Escala de Árbitros</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Nunito:wght@400;600;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --verde: #00C851; --verde-dark: #007a32; --amarelo: #FFD700;
+    --vermelho: #FF3D3D; --bg: #0a1628; --bg2: #0f1f3d;
+    --card: #132240; --card2: #1a2e52; --text: #e8f4ff;
+    --text2: #8aabcc; --border: rgba(0,200,81,0.25);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { font-family:'Nunito',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; overflow-x:hidden; }
+
+  /* SPLASH */
+  #splash {
+    position:fixed; inset:0; z-index:9999; background:var(--bg);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    transition:opacity 0.7s ease; cursor:pointer;
+  }
+  #splash.hidden { opacity:0; pointer-events:none; }
+  .splash-stadium { position:relative; width:260px; height:200px; }
+  .s-field {
+    position:absolute; bottom:0; left:50%; transform:translateX(-50%);
+    width:220px; height:140px;
+    background:linear-gradient(180deg,#0d5c1f 0%,#0a4016 100%);
+    border:2px solid rgba(0,200,81,0.6); border-radius:10px; overflow:hidden;
+    box-shadow:0 0 40px rgba(0,200,81,0.4);
+  }
+  .s-field::before {
+    content:''; position:absolute; inset:0;
+    background:linear-gradient(to right,transparent 49.5%,rgba(255,255,255,0.12) 49.5%,rgba(255,255,255,0.12) 50.5%,transparent 50.5%);
+  }
+  .s-circle { position:absolute; top:50%; left:50%; width:50px; height:50px; border:1.5px solid rgba(255,255,255,0.15); border-radius:50%; transform:translate(-50%,-50%); }
+  .s-crowd { position:absolute; top:0; left:0; right:0; height:62px; overflow:hidden; }
+  .crowd-row { display:flex; justify-content:center; gap:4px; margin-bottom:3px; }
+  .crowd-dot { width:8px; height:8px; border-radius:50%; animation:crowdBounce 0.6s ease-in-out infinite alternate; }
+  @keyframes crowdBounce { from{transform:translateY(0)} to{transform:translateY(-5px)} }
+  .s-ref { position:absolute; bottom:18px; left:50%; transform:translateX(-50%); font-size:36px; animation:refJump 0.8s ease-in-out infinite alternate; }
+  @keyframes refJump { from{transform:translateX(-50%) translateY(0) scale(1)} to{transform:translateX(-50%) translateY(-9px) scale(1.08)} }
+  .s-flag-l,.s-flag-r { position:absolute; bottom:28px; font-size:22px; animation:flagW 0.7s ease-in-out infinite alternate; }
+  .s-flag-l{left:14px;animation-delay:0s} .s-flag-r{right:14px;animation-delay:0.35s}
+  @keyframes flagW { from{transform:rotate(-25deg)} to{transform:rotate(25deg)} }
+  .splash-title { font-family:'Bebas Neue',sans-serif; font-size:40px; letter-spacing:3px; color:var(--verde); text-shadow:0 0 24px rgba(0,200,81,0.7); margin-top:20px; animation:fadeUp 0.7s ease 0.4s both; }
+  .splash-sub { color:var(--text2); font-size:13px; margin-top:4px; animation:fadeUp 0.7s ease 0.6s both; }
+  .splash-tap-hint { color:var(--verde); font-size:11px; margin-top:10px; font-weight:700; letter-spacing:1px; text-transform:uppercase; animation:fadeUp 0.7s ease 0.8s both, blink 1.2s ease-in-out 1s infinite; }
+  @keyframes blink { 0%,100%{opacity:0.4} 50%{opacity:1} }
+  .loading-bar { width:180px; height:4px; background:var(--card2); border-radius:4px; margin-top:18px; overflow:hidden; animation:fadeUp 0.7s ease 0.7s both; }
+  .loading-fill { height:100%; width:0%; border-radius:4px; background:linear-gradient(90deg,var(--verde),var(--amarelo)); animation:loadFill 2.6s ease forwards 0.5s; }
+  @keyframes loadFill { to{width:100%} }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
+
+  /* FIREBASE STATUS */
+  #fbStatus { position:fixed; top:8px; right:10px; z-index:500; font-size:10px; font-weight:700; padding:3px 9px; border-radius:20px; transition:opacity 0.5s; pointer-events:none; }
+  #fbStatus.ok   { background:rgba(0,200,81,0.15); color:var(--verde); border:1px solid rgba(0,200,81,0.3); }
+  #fbStatus.err  { background:rgba(255,61,61,0.15); color:var(--vermelho); border:1px solid rgba(255,61,61,0.3); }
+  #fbStatus.sync { background:rgba(255,215,0,0.12); color:var(--amarelo); border:1px solid rgba(255,215,0,0.3); }
+  .sync-spinner { display:inline-block; width:11px; height:11px; border:2px solid rgba(255,215,0,0.3); border-top-color:var(--amarelo); border-radius:50%; animation:spin 0.7s linear infinite; vertical-align:middle; margin-right:4px; }
+  @keyframes spin { to{transform:rotate(360deg)} }
+
+  /* APP */
+  #app { display:none; }
+  #app.visible { display:block; }
+  .header { background:linear-gradient(135deg,var(--bg2),#0a1628); border-bottom:2px solid var(--border); padding:14px 18px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
+  .header-title { font-family:'Bebas Neue',sans-serif; font-size:24px; letter-spacing:2px; color:var(--verde); text-shadow:0 0 10px rgba(0,200,81,0.5); }
+  .header-sub { font-size:10px; color:var(--text2); }
+  main { padding-bottom:80px; }
+  .page { display:none; padding:14px; }
+  .page.active { display:block; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:16px; margin-bottom:14px; }
+  .card-title { font-family:'Bebas Neue',sans-serif; font-size:19px; letter-spacing:1px; color:var(--verde); margin-bottom:14px; display:flex; align-items:center; gap:8px; }
+
+  /* ROLETA */
+  .roulette-wrap { display:flex; flex-direction:column; align-items:center; padding:8px 0 6px; }
+  .wheel-container { position:relative; width:240px; height:240px; margin:0 auto; }
+  #rouletteCanvas { width:240px; height:240px; border-radius:50%; box-shadow:0 0 28px rgba(0,200,81,0.3); transition:box-shadow 0.3s; display:block; }
+  #rouletteCanvas.spinning { box-shadow:0 0 60px rgba(0,200,81,0.7),0 0 120px rgba(0,200,81,0.2); }
+  .wheel-pointer { position:absolute; top:-14px; left:50%; transform:translateX(-50%); width:0; height:0; border-left:12px solid transparent; border-right:12px solid transparent; border-top:26px solid var(--amarelo); filter:drop-shadow(0 3px 6px rgba(255,215,0,0.7)); z-index:10; }
+  .wheel-center { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:28px; height:28px; background:var(--bg); border:3px solid var(--amarelo); border-radius:50%; z-index:10; }
+  .spin-btn { margin-top:18px; background:linear-gradient(135deg,var(--verde),var(--verde-dark)); border:none; color:#fff; font-family:'Bebas Neue',sans-serif; font-size:22px; letter-spacing:2px; padding:14px 0; border-radius:50px; cursor:pointer; box-shadow:0 4px 20px rgba(0,200,81,0.4); transition:all 0.2s; width:100%; max-width:280px; }
+  .spin-btn:active { transform:scale(0.97); }
+  .spin-btn:disabled { opacity:0.4; cursor:not-allowed; }
+  .progress-dots { display:flex; gap:12px; justify-content:center; margin-top:14px; }
+  .pdot { width:13px; height:13px; border-radius:50%; border:2px solid var(--border); background:var(--card2); transition:all 0.3s; }
+  .pdot.done { background:var(--verde); border-color:var(--verde); box-shadow:0 0 8px rgba(0,200,81,0.6); }
+  .pdot.active { border-color:var(--amarelo); background:rgba(255,215,0,0.2); animation:pulseDot 0.7s ease-in-out infinite alternate; }
+  @keyframes pulseDot { from{transform:scale(1)} to{transform:scale(1.3);box-shadow:0 0 10px rgba(255,215,0,0.6)} }
+  .progress-label { text-align:center; font-size:11px; color:var(--text2); margin-top:6px; font-weight:700; letter-spacing:1px; text-transform:uppercase; }
+
+  #triResultado { margin-top:14px; }
+  .tri-jogo-card { background:var(--card2); border:1px solid var(--border); border-radius:12px; padding:12px 14px; margin-bottom:8px; opacity:0; transform:translateY(10px); transition:opacity 0.4s ease,transform 0.4s ease; }
+  .tri-jogo-card.visible { opacity:1; transform:translateY(0); }
+  .tri-jogo-label { font-family:'Bebas Neue',sans-serif; font-size:14px; letter-spacing:1px; color:var(--text2); margin-bottom:8px; }
+
+  .arbitros-row { display:flex; gap:6px; flex-wrap:wrap; }
+  .arb-chip { display:flex; align-items:center; gap:4px; padding:5px 11px; border-radius:50px; font-size:13px; font-weight:700; }
+  .juiz-chip { background:rgba(255,215,0,0.15); border:1px solid rgba(255,215,0,0.4); color:var(--amarelo); }
+  .band-chip { background:rgba(45,110,207,0.15); border:1px solid rgba(45,110,207,0.4); color:#6ba3ff; }
+
+  .jogo-card { background:var(--card2); border:1px solid var(--border); border-radius:14px; padding:14px; margin-bottom:12px; animation:slideUp 0.35s ease both; }
+  @keyframes slideUp { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:translateY(0)} }
+  .jogo-num-row { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+  .jogo-num-label { font-family:'Bebas Neue',sans-serif; font-size:14px; letter-spacing:1px; color:var(--text2); }
+  .jogo-sorteado-badge { background:rgba(0,200,81,0.12); border:1px solid rgba(0,200,81,0.35); border-radius:6px; padding:2px 8px; font-size:10px; color:var(--verde); font-weight:700; }
+  .jogo-data-input { background:var(--bg2); border:1px solid var(--border); border-radius:8px; color:var(--text); font-family:'Nunito',sans-serif; font-size:13px; padding:6px 10px; width:145px; outline:none; }
+  .jogo-data-input:focus { border-color:var(--verde); }
+
+  .manage-list { display:flex; flex-direction:column; gap:8px; margin-bottom:12px; }
+  .manage-item { background:var(--card2); border:1px solid var(--border); border-radius:10px; padding:11px 13px; display:flex; align-items:center; justify-content:space-between; font-weight:700; }
+  .manage-item-left { display:flex; align-items:center; gap:8px; }
+  .delete-btn { background:rgba(255,61,61,0.15); border:1px solid rgba(255,61,61,0.3); color:var(--vermelho); border-radius:8px; padding:5px 10px; font-size:13px; cursor:pointer; font-family:'Nunito',sans-serif; font-weight:700; transition:all 0.2s; }
+  .add-row { display:flex; gap:8px; }
+  .add-input { flex:1; background:var(--card2); border:1px solid var(--border); border-radius:10px; color:var(--text); font-family:'Nunito',sans-serif; font-size:14px; padding:11px 13px; outline:none; }
+  .add-input:focus { border-color:var(--verde); }
+  .add-btn { background:linear-gradient(135deg,var(--verde),var(--verde-dark)); border:none; border-radius:10px; color:#fff; font-size:22px; padding:0 18px; cursor:pointer; font-weight:900; transition:all 0.2s; }
+  .add-btn:active { transform:scale(0.95); }
+
+  .hist-item { background:var(--card2); border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:8px; }
+  .hist-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+  .hist-num { font-family:'Bebas Neue',sans-serif; font-size:13px; letter-spacing:1px; color:var(--text2); }
+  .hist-rodada-header { font-family:'Bebas Neue',sans-serif; font-size:16px; letter-spacing:2px; color:var(--verde); margin:14px 0 8px; display:flex; align-items:center; gap:8px; }
+  .hist-rodada-header::after { content:''; flex:1; height:1px; background:var(--border); }
+
+  .action-btn { border:none; border-radius:10px; padding:9px 14px; font-size:13px; cursor:pointer; font-family:'Nunito',sans-serif; font-weight:700; width:100%; margin-bottom:8px; transition:all 0.2s; }
+  .action-btn.danger { background:rgba(255,61,61,0.15); border:1px solid rgba(255,61,61,0.3); color:var(--vermelho); }
+  .action-btn.warn   { background:rgba(255,165,0,0.15);  border:1px solid rgba(255,165,0,0.3);  color:#ffaa00; }
+  .info-box { background:rgba(0,200,81,0.07); border:1px solid rgba(0,200,81,0.2); border-radius:10px; padding:9px 13px; font-size:12px; color:var(--text2); margin-bottom:14px; line-height:1.6; }
+  .info-box strong { color:var(--verde); }
+  .empty-state { text-align:center; padding:36px 20px; color:var(--text2); }
+  .empty-icon { font-size:44px; margin-bottom:10px; }
+
+  .toast { position:fixed; bottom:84px; left:50%; transform:translateX(-50%) translateY(16px); background:var(--verde); color:#000; font-weight:700; padding:11px 22px; border-radius:50px; font-size:13px; opacity:0; transition:all 0.3s; z-index:9000; pointer-events:none; white-space:nowrap; box-shadow:0 4px 20px rgba(0,200,81,0.5); }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  .toast.error { background:var(--vermelho); color:#fff; }
+
+  .bottom-nav { position:fixed; bottom:0; left:0; right:0; background:var(--bg2); border-top:2px solid var(--border); display:flex; z-index:200; padding-bottom:env(safe-area-inset-bottom); }
+  .bnav-item { flex:1; padding:11px 4px; text-align:center; cursor:pointer; font-size:10px; font-weight:700; color:var(--text2); transition:all 0.2s; text-transform:uppercase; letter-spacing:0.3px; }
+  .bnav-item.active { color:var(--verde); }
+  .bnav-icon { font-size:20px; display:block; margin-bottom:2px; }
+</style>
+</head>
+<body>
+
+<!-- SPLASH — o clique/toque aqui ativa o áudio (exigido pelos navegadores) -->
+<div id="splash" onclick="ativarAudioSplash()">
+  <div class="splash-stadium">
+    <div class="s-crowd" id="sCrowd"></div>
+    <div class="s-field">
+      <div class="s-circle"></div>
+      <div class="s-flag-l">🚩</div>
+      <div class="s-flag-r">🚩</div>
+      <div class="s-ref">🧑‍⚖️</div>
+    </div>
+  </div>
+  <div class="splash-title">Escala de Árbitros</div>
+  <div class="splash-sub">Sistema de Sorteio • Juízes & Bandeiras</div>
+  <div class="splash-tap-hint">🔊 Toque para ativar o som</div>
+  <div class="loading-bar"><div class="loading-fill"></div></div>
+</div>
+
+<!-- Indicador Firebase -->
+<div id="fbStatus" class="sync"><span class="sync-spinner"></span>Conectando...</div>
+
+<!-- APP -->
+<div id="app">
+  <header class="header">
+    <div>
+      <div class="header-title">⚽ Árbitros</div>
+      <div class="header-sub">Escala mensal de jogos</div>
+    </div>
+    <div style="font-size:26px">🏆</div>
+  </header>
+
+  <main>
+    <!-- SORTEIO -->
+    <div class="page active" id="page-sorteio">
+      <div class="card">
+        <div class="card-title">🎰 Sortear 3 Jogos</div>
+        <div class="info-box">
+          <strong>Sequência fixa:</strong> Jogo 1 → <strong style="color:var(--amarelo)">50quentão</strong> · Jogo 2 → <strong style="color:var(--amarelo)">Veterano</strong> · Jogo 3 → <strong style="color:var(--amarelo)">Esporte</strong><br>
+          O sorteio define quem <em>apita</em> cada jogo — os outros dois são bandeirinhas.
+        </div>
+
+        <!-- DATA ÚNICA — pode ser definida antes ou depois do sorteio -->
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;">
+          <span style="font-size:18px">📅</span>
+          <span style="font-size:13px;font-weight:700;color:var(--text2);flex:1">Data dos Jogos</span>
+          <input class="jogo-data-input" type="date" id="dataUnica" style="width:155px" onchange="atualizarDataRodada(this.value)">
+        </div>
+
+        <div class="roulette-wrap">
+          <div class="wheel-container">
+            <div class="wheel-pointer"></div>
+            <canvas id="rouletteCanvas" width="240" height="240"></canvas>
+            <div class="wheel-center"></div>
+          </div>
+          <div class="progress-dots">
+            <div class="pdot" id="pd0"></div>
+            <div class="pdot" id="pd1"></div>
+            <div class="pdot" id="pd2"></div>
+          </div>
+          <div class="progress-label" id="progressLabel">Pronto para sortear</div>
+          <button class="spin-btn" id="spinBtn" onclick="iniciarSorteioTriplo()">🎯 SORTEAR OS 3 JOGOS</button>
+        </div>
+        <div id="triResultado"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📋 Rodada Atual</div>
+        <div id="jogosList"></div>
+      </div>
+    </div>
+
+    <!-- CALENDÁRIO -->
+    <div class="page" id="page-calendario">
+      <div class="card">
+        <div class="card-title">📆 Calendário</div>
+        <div id="calendarioList"></div>
+        <div class="empty-state" id="calVazio" style="display:none">
+          <div class="empty-icon">📅</div>
+          <div>Nenhum jogo sorteado ainda</div>
+          <div style="font-size:12px;margin-top:6px">Vá em Sorteio e clique em Sortear</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HISTÓRICO -->
+    <div class="page" id="page-historico">
+      <div class="card">
+        <div class="card-title">📜 Histórico</div>
+        <button class="action-btn danger" onclick="limparHistorico()">🗑️ Limpar Histórico</button>
+        <div id="historicoList"></div>
+        <div class="empty-state" id="histVazio" style="display:none">
+          <div class="empty-icon">📜</div>
+          <div>Nenhuma rodada registrada</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GERENCIAR -->
+    <div class="page" id="page-gerenciar">
+      <div class="card">
+        <div class="card-title">🏃 Times</div>
+        <div class="manage-list" id="timesList"></div>
+        <div class="add-row">
+          <input class="add-input" id="novoTime" placeholder="Nome do time..." maxlength="30">
+          <button class="add-btn" onclick="adicionarTime()">+</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">⚖️ Árbitros</div>
+        <div class="info-box">
+          <strong>Regra:</strong> Precisam ser exatamente 3 árbitros. 1 apita como juiz, os outros 2 são bandeirinhas.
+        </div>
+        <div class="manage-list" id="juizesList"></div>
+        <div class="add-row">
+          <input class="add-input" id="novoJuiz" placeholder="Nome do árbitro..." maxlength="30">
+          <button class="add-btn" onclick="adicionarJuiz()">+</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">⚙️ Sistema</div>
+        <button class="action-btn warn"   onclick="resetarSorteios()">🔄 Resetar Rodada Atual</button>
+        <button class="action-btn danger" onclick="limparHistorico()">🗑️ Limpar Histórico</button>
+      </div>
+    </div>
+  </main>
+
+  <nav class="bottom-nav">
+    <div class="bnav-item active" onclick="showPage('sorteio',this)"><span class="bnav-icon">🎰</span>Sorteio</div>
+    <div class="bnav-item" onclick="showPage('calendario',this)"><span class="bnav-icon">📅</span>Calendário</div>
+    <div class="bnav-item" onclick="showPage('historico',this)"><span class="bnav-icon">📜</span>Histórico</div>
+    <div class="bnav-item" onclick="showPage('gerenciar',this)"><span class="bnav-icon">⚙️</span>Gerenciar</div>
+  </nav>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- ===================================================
+     FIREBASE v9 MODULAR — carregado como ES Module
+     Expõe _fbSalvar e _fbInicializar no escopo global
+     =================================================== -->
+<script type="module">
+import { initializeApp }
+  from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getFirestore, doc, getDoc, setDoc, onSnapshot }
+  from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+const firebaseConfig = {
+  apiKey:            "AIzaSyABwNRF3u5F6T1DbqR7zuj-Z8gLL3JbL4c",
+  authDomain:        "quemapita-f42fc.firebaseapp.com",
+  projectId:         "quemapita-f42fc",
+  storageBucket:     "quemapita-f42fc.firebasestorage.app",
+  messagingSenderId: "374907639624",
+  appId:             "1:374907639624:web:edcd10148fc8c7cc97457d"
+};
+
+const fbApp = initializeApp(firebaseConfig);
+const db    = getFirestore(fbApp);
+const DOC   = doc(db, 'escala', 'dados'); // documento único compartilhado
+
+/* --- Salvar no Firestore --- */
+window._fbSalvar = async (state) => {
+  setFbStatus('sync');
+  try {
+    await setDoc(DOC, {
+      times:       state.times,
+      juizes:      state.juizes,
+      jogos:       state.jogos,
+      historico:   state.historico,
+      rodadaAtual: state.rodadaAtual
+    });
+    setFbStatus('ok');
+  } catch(e) {
+    console.error('Firestore write:', e);
+    setFbStatus('err');
+  }
+};
+
+/* --- Inicializar: lê uma vez e ativa listener em tempo real --- */
+window._fbInicializar = async () => {
+  try {
+    const snap = await getDoc(DOC);
+    if (snap.exists()) window._mergeFb(snap.data());
+    setFbStatus('ok');
+  } catch(e) {
+    console.error('Firestore read:', e);
+    setFbStatus('err');
+  }
+
+  // Listener — sincroniza mudanças feitas em outros dispositivos
+  onSnapshot(DOC, (snap) => {
+    if (snap.exists() && !window._sorteioEmAndamento) {
+      window._mergeFb(snap.data());
+    }
+  }, (e) => { console.warn('snapshot:', e); setFbStatus('err'); });
+};
+
+/* --- Status visual --- */
+function setFbStatus(tipo) {
+  const el = document.getElementById('fbStatus');
+  if (!el) return;
+  const labels = {
+    ok:   '☁️ Sincronizado',
+    err:  '⚠️ Offline',
+    sync: '<span class="sync-spinner"></span>Salvando...'
+  };
+  el.className = tipo;
+  el.innerHTML = labels[tipo] ?? '';
+  if (tipo === 'ok' || tipo === 'err') {
+    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => { el.style.opacity = '1'; }, 2500); }, 3000);
+  }
+}
+window._setFbStatus = setFbStatus;
+</script>
+
+<!-- ===================================================
+     LÓGICA PRINCIPAL — script clássico
+     (acessa Firebase via window._fbSalvar / window._fbInicializar)
+     =================================================== -->
+<script>
+/* ===================== ESTADO ===================== */
+let state = {
+  times:       ['50quentão', 'Veterano', 'Esporte'],
+  juizes:      ['Baixinho', 'Flavio', 'Oton'],
+  jogos:       [],
+  historico:   [],
+  rodadaAtual: 0
+};
+window._sorteioEmAndamento = false;
+
+/* Merge de dados recebidos do Firestore */
+window._mergeFb = function(d) {
+  state.times       = d.times       ?? state.times;
+  state.juizes      = d.juizes      ?? state.juizes;
+  state.jogos       = d.jogos       ?? state.jogos;
+  state.historico   = d.historico   ?? state.historico;
+  state.rodadaAtual = d.rodadaAtual ?? state.rodadaAtual;
+  renderAll();
+  // Restaura a data no input se já houver jogos com data
+  if (state.jogos.length && state.jogos[0].data) {
+    const inp = document.getElementById('dataUnica');
+    if (inp && !inp.value) inp.value = state.jogos[0].data;
+  }
+};
+
+/* Persistência: Firebase (principal) + localStorage (fallback offline) */
+function salvar() {
+  localStorage.setItem('arb_v4', JSON.stringify(state));
+  if (window._fbSalvar) window._fbSalvar(state);
+}
+function carregar() {
+  try {
+    const s = localStorage.getItem('arb_v4');
+    if (s) state = { ...state, ...JSON.parse(s) };
+  } catch(e) {}
+}
+
+/* ===================== ÁUDIO ===================== */
+let audioCtx = null;
+let audioAtivado = false;
+
+function getCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+/* Chamado pelo clique no splash — único jeito de desbloquear áudio no mobile/Chrome */
+function ativarAudioSplash() {
+  if (audioAtivado) return;
+  audioAtivado = true;
+  try {
+    const ctx = getCtx();
+    ctx.resume().then(() => tocarAberturaEpica());
+  } catch(e) { console.warn('audio init:', e); }
+}
+
+function tocarApito(vezes = 1) {
+  try {
+    const ctx = getCtx();
+    if (ctx.state === 'suspended') ctx.resume();
+    for (let v = 0; v < vezes; v++) {
+      const delay = v * 0.38;
+      const osc = ctx.createOscillator(), osc2 = ctx.createOscillator();
+      const g = ctx.createGain(), dist = ctx.createWaveShaper();
+      const cv = new Float32Array(256);
+      for (let i = 0; i < 256; i++) { const x=i/128-1; cv[i]=x/(1+Math.abs(x)*2); }
+      dist.curve = cv;
+      osc.type = 'square'; osc2.type = 'sawtooth';
+      const t0 = ctx.currentTime + delay;
+      osc.frequency.setValueAtTime(2200,t0); osc.frequency.linearRampToValueAtTime(1900,t0+0.25);
+      osc2.frequency.setValueAtTime(2400,t0); osc2.frequency.linearRampToValueAtTime(2100,t0+0.25);
+      g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(0.22,t0+0.01);
+      g.gain.setValueAtTime(0.22,t0+0.18); g.gain.linearRampToValueAtTime(0,t0+0.32);
+      osc.connect(dist); osc2.connect(dist); dist.connect(g); g.connect(ctx.destination);
+      osc.start(t0); osc.stop(t0+0.35); osc2.start(t0); osc2.stop(t0+0.35);
+    }
+  } catch(e) {}
+}
+
+function tocarTorcida(dur, intensity = 0.22) {
+  try {
+    const ctx = getCtx();
+    if (ctx.state === 'suspended') ctx.resume();
+    const sr = ctx.sampleRate;
+    const buf = ctx.createBuffer(2, sr*dur, sr);
+    for (let ch=0; ch<2; ch++) { const d=buf.getChannelData(ch); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; }
+    const noise = ctx.createBufferSource(); noise.buffer = buf;
+    const bpf = ctx.createBiquadFilter(); bpf.type='bandpass'; bpf.frequency.value=800; bpf.Q.value=0.4;
+    const lpf = ctx.createBiquadFilter(); lpf.type='lowpass'; lpf.frequency.value=3000;
+    const gN = ctx.createGain();
+    gN.gain.setValueAtTime(0,ctx.currentTime); gN.gain.linearRampToValueAtTime(intensity,ctx.currentTime+0.4);
+    gN.gain.setValueAtTime(intensity,ctx.currentTime+dur-0.5); gN.gain.linearRampToValueAtTime(0,ctx.currentTime+dur);
+    noise.connect(bpf); bpf.connect(lpf); lpf.connect(gN); gN.connect(ctx.destination);
+    noise.start(); noise.stop(ctx.currentTime+dur);
+    // Gritos em onda
+    for (let w=0; w<Math.floor(dur/0.7); w++) {
+      const osc=ctx.createOscillator(), g=ctx.createGain(), dw=ctx.createWaveShaper();
+      const cv=new Float32Array(256); for(let i=0;i<256;i++){const x=i/128-1;cv[i]=x/(1+Math.abs(x)*5);} dw.curve=cv;
+      osc.type='sawtooth'; const f=180+Math.random()*80, t0=ctx.currentTime+w*0.65+Math.random()*0.2;
+      osc.frequency.setValueAtTime(f,t0); osc.frequency.linearRampToValueAtTime(f*1.15,t0+0.25); osc.frequency.linearRampToValueAtTime(f*0.9,t0+0.55);
+      g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(0.06,t0+0.1); g.gain.linearRampToValueAtTime(0,t0+0.55);
+      osc.connect(dw); dw.connect(g); g.connect(ctx.destination); osc.start(t0); osc.stop(t0+0.6);
+    }
+    // Assobios
+    for (let a=0; a<Math.floor(dur*1.5); a++) {
+      const osc=ctx.createOscillator(), g=ctx.createGain(); osc.type='sine';
+      const f=1100+Math.random()*700, t0=ctx.currentTime+Math.random()*(dur-0.4);
+      osc.frequency.setValueAtTime(f,t0); osc.frequency.linearRampToValueAtTime(f*1.05,t0+0.15);
+      g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(0.07,t0+0.05); g.gain.linearRampToValueAtTime(0,t0+0.3);
+      osc.connect(g); g.connect(ctx.destination); osc.start(t0); osc.stop(t0+0.35);
+    }
+    // Palmas
+    for (let c=0; c<Math.floor(dur*3); c++) {
+      const cb=ctx.createBuffer(1,Math.floor(sr*0.08),sr); const cd=cb.getChannelData(0);
+      for(let i=0;i<cd.length;i++) cd[i]=(Math.random()*2-1)*Math.exp(-i/(sr*0.025));
+      const cs=ctx.createBufferSource(); cs.buffer=cb;
+      const gc=ctx.createGain(); const tc=ctx.currentTime+0.1+c*(dur/Math.floor(dur*3))+Math.random()*0.08;
+      gc.gain.setValueAtTime(0.16,tc); cs.connect(gc); gc.connect(ctx.destination); cs.start(tc);
+    }
+  } catch(e) { console.warn('tocarTorcida:', e); }
+}
+
+function tocarTensaoSpin() {
+  try {
+    const ctx = getCtx();
+    if (ctx.state === 'suspended') ctx.resume();
+    const t0 = ctx.currentTime;
+    for (let i=0; i<8; i++) {
+      const osc=ctx.createOscillator(), g=ctx.createGain(); osc.type='sine';
+      const t=t0+i*(0.28-i*0.025);
+      osc.frequency.setValueAtTime(80+i*5,t); osc.frequency.linearRampToValueAtTime(30,t+0.15);
+      g.gain.setValueAtTime(0.3,t); g.gain.linearRampToValueAtTime(0,t+0.18);
+      osc.connect(g); g.connect(ctx.destination); osc.start(t); osc.stop(t+0.2);
+    }
+    const osc2=ctx.createOscillator(), g2=ctx.createGain(); osc2.type='sawtooth';
+    osc2.frequency.setValueAtTime(120,t0+0.1); osc2.frequency.linearRampToValueAtTime(300,t0+2.4);
+    g2.gain.setValueAtTime(0,t0+0.1); g2.gain.linearRampToValueAtTime(0.04,t0+0.4);
+    g2.gain.setValueAtTime(0.04,t0+2.0); g2.gain.linearRampToValueAtTime(0,t0+2.6);
+    osc2.connect(g2); g2.connect(ctx.destination); osc2.start(t0+0.1); osc2.stop(t0+2.7);
+    tocarTorcida(2.8, 0.07);
+  } catch(e) {}
+}
+
+function tocarFanfarraEpica() {
+  try {
+    const ctx = getCtx();
+    if (ctx.state === 'suspended') ctx.resume();
+    const t0 = ctx.currentTime;
+    tocarApito(3);
+    [523,659,784,880,1047,1175,1319].forEach((freq,i) => {
+      const osc=ctx.createOscillator(), g=ctx.createGain(); osc.type='triangle'; osc.frequency.value=freq;
+      const t=t0+0.5+i*0.11;
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.18,t+0.05); g.gain.linearRampToValueAtTime(0.12,t+0.18); g.gain.linearRampToValueAtTime(0,t+0.4);
+      osc.connect(g); g.connect(ctx.destination); osc.start(t); osc.stop(t+0.45);
+    });
+    [523,659,784].forEach(freq => {
+      const osc=ctx.createOscillator(), g=ctx.createGain(); osc.type='triangle'; osc.frequency.value=freq;
+      const t=t0+1.4;
+      g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.12,t+0.08); g.gain.linearRampToValueAtTime(0,t+0.9);
+      osc.connect(g); g.connect(ctx.destination); osc.start(t); osc.stop(t+1.0);
+    });
+    setTimeout(() => tocarTorcida(3.5, 0.28), 400);
+  } catch(e) {}
+}
+
+function tocarAberturaEpica() {
+  try {
+    const ctx = getCtx();
+    if (ctx.state === 'suspended') ctx.resume();
+    const t0 = ctx.currentTime;
+    const osc=ctx.createOscillator(), osc2=ctx.createOscillator(), g=ctx.createGain(), dist=ctx.createWaveShaper();
+    const cv=new Float32Array(256);
+    for(let i=0;i<256;i++){const x=i/128-1;cv[i]=x/(1+Math.abs(x)*2);} dist.curve=cv;
+    osc.type='square'; osc2.type='sawtooth';
+    osc.frequency.setValueAtTime(2100,t0); osc.frequency.linearRampToValueAtTime(1950,t0+0.7);
+    osc2.frequency.setValueAtTime(2300,t0); osc2.frequency.linearRampToValueAtTime(2150,t0+0.7);
+    g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(0.25,t0+0.03);
+    g.gain.setValueAtTime(0.25,t0+0.55); g.gain.linearRampToValueAtTime(0,t0+0.8);
+    osc.connect(dist); osc2.connect(dist); dist.connect(g); g.connect(ctx.destination);
+    osc.start(t0); osc.stop(t0+0.85); osc2.start(t0); osc2.stop(t0+0.85);
+    setTimeout(() => tocarApito(1), 950);
+    setTimeout(() => tocarTorcida(2.2, 0.20), 600);
+  } catch(e) { console.warn('abertura:', e); }
+}
+
+/* ===================== SPLASH ===================== */
+function gerarCrowd() {
+  const el = document.getElementById('sCrowd');
+  const colors = ['#e74c3c','#3498db','#f39c12','#27ae60','#9b59b6','#1abc9c','#e67e22','#ecf0f1','#e91e8c'];
+  let html = '';
+  for (let r=0; r<4; r++) {
+    html += '<div class="crowd-row">';
+    for (let c=0; c<18; c++) {
+      const col = colors[Math.floor(Math.random()*colors.length)];
+      const delay=(Math.random()*0.7).toFixed(2), dur=(0.4+Math.random()*0.5).toFixed(2);
+      html += `<div class="crowd-dot" style="background:${col};animation-delay:${delay}s;animation-duration:${dur}s"></div>`;
+    }
+    html += '</div>';
+  }
+  el.innerHTML = html;
+}
+
+window.addEventListener('load', () => {
+  carregar();
+  gerarCrowd();
+
+  // Inicia Firebase após um tick (o module já foi executado)
+  setTimeout(() => { if (window._fbInicializar) window._fbInicializar(); }, 100);
+
+  setTimeout(() => {
+    document.getElementById('splash').classList.add('hidden');
+    document.getElementById('app').classList.add('visible');
+    renderAll();
+    // Restaura data se houver jogos salvos
+    if (state.jogos.length && state.jogos[0].data) {
+      document.getElementById('dataUnica').value = state.jogos[0].data;
+    }
+    setTimeout(() => document.getElementById('splash').style.display = 'none', 750);
+  }, 3300);
+});
+
+/* ===================== NAVEGAÇÃO ===================== */
+function showPage(page, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.bnav-item').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-'+page).classList.add('active');
+  if (el) el.classList.add('active');
+  renderAll();
+}
+
+/* ===================== ROLETA ===================== */
+let baseAngle = 0;
+const CORES = [
+  ['#00A843','#00C851'],['#b8860b','#e8b800'],['#1a4a8a','#2d6ecf'],
+  ['#7b2d8b','#b44fc8'],['#8b3a1a','#d45030'],['#2d6b4a','#4caf80']
+];
+
+function desenharRoleta(destaqueIdx = -1) {
+  const canvas = document.getElementById('rouletteCanvas');
+  const ctx = canvas.getContext('2d');
+  const W=240, H=240, cx=W/2, cy=H/2, r=cx-4;
+  ctx.clearRect(0,0,W,H);
+  const items = state.juizes;
+  if (!items.length) {
+    ctx.fillStyle='#132240'; ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#8aabcc'; ctx.font='bold 14px Nunito'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('Sem árbitros',cx,cy); return;
+  }
+  const n=items.length, arc=(Math.PI*2)/n;
+  for (let i=0; i<n; i++) {
+    const startA=baseAngle+arc*i, endA=startA+arc;
+    const [c1,c2]=CORES[i%CORES.length];
+    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.arc(cx,cy,r,startA,endA); ctx.closePath();
+    if (destaqueIdx===i) { ctx.fillStyle='#ffffff'; }
+    else { const grad=ctx.createRadialGradient(cx,cy,0,cx,cy,r); grad.addColorStop(0,c1+'cc'); grad.addColorStop(1,c2); ctx.fillStyle=grad; }
+    ctx.fill(); ctx.strokeStyle='#0a1628'; ctx.lineWidth=2; ctx.stroke();
+    const midA=startA+arc/2, tx=cx+Math.cos(midA)*(r*0.62), ty=cy+Math.sin(midA)*(r*0.62);
+    ctx.save(); ctx.translate(tx,ty); ctx.rotate(midA+Math.PI/2);
+    ctx.fillStyle=destaqueIdx===i?'#000':'#fff'; ctx.font=`bold ${n>4?11:13}px Nunito`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    const label=items[i].length>9?items[i].substring(0,8)+'.':items[i]; ctx.fillText(label,0,0); ctx.restore();
+  }
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.strokeStyle='rgba(0,200,81,0.55)'; ctx.lineWidth=3; ctx.stroke();
+}
+
+/* ===================== SORTEIO TRIPLO ===================== */
+let sorteioEmAndamento = false;
+let jogosTriploResult  = [];
+
+function iniciarSorteioTriplo() {
+  if (sorteioEmAndamento) return;
+  if (state.juizes.length < 3) { showToast('Cadastre exatamente 3 árbitros!', true); return; }
+
+  const dataUnica = document.getElementById('dataUnica').value;
+
+  // Anti-repetição: garante sequência diferente da rodada anterior
+  const ultimaOrdem = state.historico.length > 0
+    ? state.historico[0].jogos.map(j => j.juiz).join('|') : '';
+  let shuffled, tentativas = 0;
+  do {
+    shuffled = [...state.juizes].sort(() => Math.random() - 0.5);
+    tentativas++;
+  } while (shuffled.join('|') === ultimaOrdem && tentativas < 20);
+
+  const TIMES = ['50quentão', 'Veterano', 'Esporte'];
+  jogosTriploResult = shuffled.map((juiz, i) => ({
+    id:        Date.now() + i,
+    num:       i + 1,
+    time:      TIMES[i],
+    juiz,
+    bandeiras: state.juizes.filter(j => j !== juiz),
+    data:      dataUnica
+  }));
+
+  sorteioEmAndamento = true;
+  window._sorteioEmAndamento = true;
+  document.getElementById('spinBtn').disabled = true;
+  document.getElementById('triResultado').innerHTML = '';
+  resetDots();
+
+  rodarSequencial(0, () =>
+    rodarSequencial(1, () =>
+      rodarSequencial(2, () => {
+        sorteioEmAndamento = false;
+        window._sorteioEmAndamento = false;
+        document.getElementById('spinBtn').disabled = false;
+        document.getElementById('progressLabel').textContent = '✅ 3 jogos sorteados!';
+
+        state.jogos = jogosTriploResult;
+        state.rodadaAtual++;
+        state.historico.unshift({
+          id:         Date.now(),
+          rodada:     state.rodadaAtual,
+          sorteadoEm: new Date().toLocaleString('pt-BR'),
+          jogos:      JSON.parse(JSON.stringify(jogosTriploResult))
+        });
+        salvar();
+        renderJogos();
+        renderCalendario();
+        tocarFanfarraEpica();
+        showToast('3 jogos sorteados! 🎉');
+      })
+    )
+  );
+}
+
+function rodarSequencial(idx, onDone) {
+  setDot(idx, 'active');
+  document.getElementById('progressLabel').textContent = `Sorteando jogo ${idx+1} de 3...`;
+  tocarTensaoSpin();
+
+  const alvoNome = jogosTriploResult[idx].juiz;
+  const n = state.juizes.length;
+  const arc = (Math.PI*2) / n;
+  const idxAlvo = state.juizes.indexOf(alvoNome);
+  const voltas = 5 + Math.floor(Math.random()*3);
+  let alvoBase = -Math.PI/2 - arc*idxAlvo - arc/2;
+  while (alvoBase <= baseAngle) alvoBase += Math.PI*2;
+  alvoBase += Math.PI*2 * voltas;
+
+  const startBase=baseAngle, delta=alvoBase-startBase;
+  const duracao=2600+Math.random()*600, tStart=performance.now();
+  const canvas=document.getElementById('rouletteCanvas');
+  canvas.classList.add('spinning');
+
+  function easeOut(t) { return 1 - Math.pow(1-t, 4); }
+  function animate(now) {
+    const t = Math.min((now-tStart)/duracao, 1);
+    baseAngle = startBase + delta*easeOut(t);
+    desenharRoleta();
+    if (t < 1) { requestAnimationFrame(animate); }
+    else {
+      baseAngle = alvoBase; canvas.classList.remove('spinning');
+      desenharRoleta(idxAlvo); setDot(idx,'done');
+      tocarApito(2); mostrarResultadoParcial(idx);
+      setTimeout(onDone, 950);
+    }
+  }
+  requestAnimationFrame(animate);
+}
+
+function resetDots() { for(let i=0;i<3;i++) document.getElementById('pd'+i).className='pdot'; }
+function setDot(idx, st) { document.getElementById('pd'+idx).className='pdot '+st; }
+
+function mostrarResultadoParcial(idx) {
+  const jogo = jogosTriploResult[idx];
+  const TIMES = ['50quentão','Veterano','Esporte'];
+  const div = document.createElement('div');
+  div.className = 'tri-jogo-card';
+  div.innerHTML = `
+    <div class="tri-jogo-label">⚽ JOGO ${jogo.num} <span style="font-size:11px;color:var(--amarelo);font-family:Nunito;font-weight:700;letter-spacing:0">· ${TIMES[idx]||''}</span></div>
+    <div class="arbitros-row">
+      <span class="arb-chip juiz-chip">⚖️ ${jogo.juiz}</span>
+      ${jogo.bandeiras.map(b=>`<span class="arb-chip band-chip">🚩 ${b}</span>`).join('')}
+    </div>`;
+  document.getElementById('triResultado').appendChild(div);
+  requestAnimationFrame(() => requestAnimationFrame(() => div.classList.add('visible')));
+}
+
+/* ===================== ATUALIZAR DATA PÓS-SORTEIO ===================== */
+// Aplica a data a todos os jogos da rodada atual (chamada pelo input único e pelos cards)
+function atualizarDataRodada(val) {
+  if (!state.jogos.length) return;
+  state.jogos.forEach(j => j.data = val);
+  // Sincroniza o input principal com os inputs dos cards
+  const inp = document.getElementById('dataUnica');
+  if (inp && inp.value !== val) inp.value = val;
+  salvar();
+  renderJogos();
+  renderCalendario();
+  showToast('Data atualizada!');
+}
+
+/* ===================== RENDER JOGOS ===================== */
+function renderJogos() {
+  const el = document.getElementById('jogosList');
+  if (!state.jogos.length) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-icon">🎯</div><div>Clique em Sortear para definir os 3 jogos</div></div>`;
+    return;
+  }
+  const TIMES = ['50quentão','Veterano','Esporte'];
+  el.innerHTML = state.jogos.map((j,idx) => `
+    <div class="jogo-card" style="animation-delay:${idx*0.07}s">
+      <div class="jogo-num-row">
+        <span class="jogo-num-label">⚽ JOGO ${j.num} · <span style="color:var(--amarelo);font-size:12px">${TIMES[idx]||''}</span></span>
+        <span class="jogo-sorteado-badge">✅ Sorteado</span>
+      </div>
+      <div class="arbitros-row">
+        <span class="arb-chip juiz-chip">⚖️ ${j.juiz}</span>
+        ${j.bandeiras.map(b=>`<span class="arb-chip band-chip">🚩 ${b}</span>`).join('')}
+      </div>
+      <div style="margin-top:10px;display:flex;align-items:center;gap:8px;">
+        <span style="font-size:12px;color:var(--text2)">📅 Data:</span>
+        <input class="jogo-data-input" type="date" value="${j.data||''}"
+          onchange="atualizarDataRodada(this.value)">
+      </div>
+      <div style="margin-top:8px;text-align:right">
+        <button class="delete-btn" onclick="removerJogo(${j.id})">🗑️ Remover</button>
+      </div>
+    </div>`).join('');
+}
+
+function removerJogo(id) {
+  state.jogos = state.jogos.filter(j => j.id !== id);
+  state.jogos.forEach((j,i) => j.num = i+1);
+  salvar(); renderJogos(); renderCalendario();
+  showToast('Jogo removido');
+}
+
+/* ===================== CALENDÁRIO ===================== */
+function renderCalendario() {
+  const el    = document.getElementById('calendarioList');
+  const vazio = document.getElementById('calVazio');
+  if (!state.jogos.length) { el.innerHTML=''; vazio.style.display='block'; return; }
+  vazio.style.display = 'none';
+  const TIMES = ['50quentão','Veterano','Esporte'];
+  el.innerHTML = state.jogos.map((j,idx) => {
+    const dataFmt = j.data
+      ? new Date(j.data+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'long',weekday:'long'})
+      : '— sem data —';
+    return `
+      <div class="jogo-card" style="animation-delay:${idx*0.07}s">
+        <div class="jogo-num-row">
+          <span class="jogo-num-label">⚽ JOGO ${j.num} · <span style="color:var(--amarelo);font-size:12px">${TIMES[idx]||''}</span></span>
+          <span style="font-size:11px;color:var(--text2)">${dataFmt}</span>
+        </div>
+        <div class="arbitros-row">
+          <span class="arb-chip juiz-chip">⚖️ ${j.juiz}</span>
+          ${j.bandeiras.map(b=>`<span class="arb-chip band-chip">🚩 ${b}</span>`).join('')}
+        </div>
+        <div style="margin-top:10px;display:flex;align-items:center;gap:8px;">
+          <span style="font-size:12px;color:var(--text2)">📅 Alterar:</span>
+          <input class="jogo-data-input" type="date" value="${j.data||''}"
+            onchange="atualizarDataRodada(this.value)">
+        </div>
+      </div>`;
+  }).join('');
+}
+
+/* ===================== HISTÓRICO ===================== */
+function renderHistorico() {
+  const el    = document.getElementById('historicoList');
+  const vazio = document.getElementById('histVazio');
+  if (!state.historico.length) { el.innerHTML=''; vazio.style.display='block'; return; }
+  vazio.style.display = 'none';
+  el.innerHTML = state.historico.map(rod => `
+    <div class="hist-rodada-header">Rodada ${rod.rodada}
+      <span style="font-size:11px;font-family:Nunito;font-weight:600;letter-spacing:0;color:var(--text2)">${rod.sorteadoEm}</span>
+    </div>
+    ${rod.jogos.map(j => `
+      <div class="hist-item">
+        <div class="hist-header">
+          <span class="hist-num">JOGO ${j.num}${j.time?' · '+j.time:''}</span>
+          ${j.data?`<span style="font-size:11px;color:var(--text2)">${new Date(j.data+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'short'})}</span>`:''}
+        </div>
+        <div class="arbitros-row">
+          <span class="arb-chip juiz-chip">⚖️ ${j.juiz}</span>
+          ${j.bandeiras.map(b=>`<span class="arb-chip band-chip">🚩 ${b}</span>`).join('')}
+        </div>
+      </div>`).join('')}
+  `).join('');
+}
+
+function limparHistorico() {
+  if (!confirm('Limpar todo o histórico?')) return;
+  state.historico = []; salvar(); renderHistorico();
+  showToast('Histórico limpo');
+}
+
+/* ===================== GERENCIAR ===================== */
+function renderGerenciar() {
+  document.getElementById('timesList').innerHTML = state.times.map((t,i) => `
+    <div class="manage-item">
+      <div class="manage-item-left"><span>🏃</span><span>${t}</span></div>
+      <button class="delete-btn" onclick="deletarTime(${i})">🗑️</button>
+    </div>`).join('');
+  document.getElementById('juizesList').innerHTML = state.juizes.map((j,i) => `
+    <div class="manage-item">
+      <div class="manage-item-left"><span>⚖️</span><span>${j}</span></div>
+      <button class="delete-btn" onclick="deletarJuiz(${i})">🗑️</button>
+    </div>`).join('');
+}
+
+function adicionarTime() {
+  const inp=document.getElementById('novoTime'), nome=inp.value.trim();
+  if (!nome) return showToast('Digite o nome do time!',true);
+  if (state.times.includes(nome)) return showToast('Time já cadastrado!',true);
+  state.times.push(nome); salvar(); renderGerenciar(); inp.value=''; showToast(`"${nome}" adicionado!`);
+}
+function deletarTime(i) {
+  if (!confirm(`Remover "${state.times[i]}"?`)) return;
+  state.times.splice(i,1); salvar(); renderGerenciar(); showToast('Time removido');
+}
+function adicionarJuiz() {
+  const inp=document.getElementById('novoJuiz'), nome=inp.value.trim();
+  if (!nome) return showToast('Digite o nome!',true);
+  if (state.juizes.includes(nome)) return showToast('Árbitro já cadastrado!',true);
+  state.juizes.push(nome); salvar(); renderGerenciar(); desenharRoleta(); inp.value=''; showToast(`"${nome}" adicionado!`);
+}
+function deletarJuiz(i) {
+  if (state.juizes.length<=1) return showToast('Mínimo de 1 árbitro!',true);
+  const nome=state.juizes[i];
+  if (!confirm(`Remover "${nome}"?`)) return;
+  state.juizes.splice(i,1); salvar(); renderGerenciar(); desenharRoleta(); showToast('Árbitro removido');
+}
+
+function resetarSorteios() {
+  if (!confirm('Apagar jogos da rodada atual?')) return;
+  state.jogos = []; salvar(); renderAll();
+  document.getElementById('triResultado').innerHTML = '';
+  resetDots();
+  document.getElementById('progressLabel').textContent = 'Pronto para sortear';
+  document.getElementById('dataUnica').value = '';
+  showToast('Rodada resetada');
+}
+
+/* ===================== TOAST ===================== */
+let toastTimer;
+function showToast(msg, error=false) {
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.className='toast show'+(error?' error':'');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),2800);
+}
+
+/* ===================== RENDER ALL ===================== */
+function renderAll() {
+  desenharRoleta(); renderJogos(); renderCalendario(); renderHistorico(); renderGerenciar();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('novoTime').addEventListener('keydown', e=>{if(e.key==='Enter')adicionarTime();});
+  document.getElementById('novoJuiz').addEventListener('keydown', e=>{if(e.key==='Enter')adicionarJuiz();});
+});
+</script>
+</body>
+</html>
